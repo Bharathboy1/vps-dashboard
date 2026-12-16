@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>vps-dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.92.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css">
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-web-links@0.9.0/lib/xterm-addon-web-links.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-left">
+    <i data-lucide="server" class="topbar-icon"></i>
+    <span class="topbar-title" id="hostname"></span>
+    <span class="topbar-sep">|</span>
+    <span class="topbar-meta" id="kernel"></span>
+  </div>
+  <div class="topbar-right">
+    <span class="topbar-meta" id="uptime-display"></span>
+    <span class="topbar-sep">|</span>
+    <span class="topbar-meta" id="load-display"></span>
+    <span class="indicator" id="ws-indicator" title="Connection status"></span>
+    <button class="btn-logout" onclick="doLogout()" title="Sign out"><i data-lucide="log-out"></i></button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="overview">
+    <i data-lucide="layout-dashboard"></i> Overview
+  </button>
+  <button class="tab" data-tab="pm2">
+    <i data-lucide="boxes"></i> PM2
+  </button>
+  <button class="tab" data-tab="docker">
+    <i data-lucide="container"></i> Docker
+  </button>
+  <button class="tab" data-tab="services">
+    <i data-lucide="settings-2"></i> Services
+  </button>
+  <button class="tab" data-tab="nginx">
+    <i data-lucide="globe"></i> Nginx / SSL
+  </button>
+  <button class="tab" data-tab="security">
+    <i data-lucide="shield"></i> Security
+  </button>
+  <button class="tab" data-tab="logs">
+    <i data-lucide="scroll-text"></i> Journal
+  </button>
+  <button class="tab" data-tab="network">
+    <i data-lucide="activity"></i> Network
+  </button>
+  <button class="tab" data-tab="actions">
+    <i data-lucide="zap"></i> Actions
+  </button>
+  <button class="tab" data-tab="files">
+    <i data-lucide="folder"></i> Files
+  </button>
+  <button class="tab" data-tab="terminal">
+    <i data-lucide="terminal-square"></i> Shell
+  </button>
+  <button class="tab" data-tab="about">
+    <i data-lucide="info"></i> About
+  </button>
+</nav>
+
+<main id="content">
+
+  <!-- OVERVIEW TAB -->
+  <section id="tab-overview" class="tab-content active">
+    <div class="grid-overview">
+
+      <!-- CPU Card -->
+      <div class="card card-cpu">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="cpu"></i> CPU</div>
+          <span class="card-badge" id="cpu-model"></span>
+        </div>
+        <div class="card-body">
+          <div class="gauge-row">
+            <div class="gauge-container">
+              <svg class="gauge" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" class="gauge-bg"/>
+                <circle cx="60" cy="60" r="52" class="gauge-fill" id="cpu-gauge" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
+              </svg>
+              <div class="gauge-label">
+                <span class="gauge-value" id="cpu-value">0</span>
+                <span class="gauge-unit">%</span>
+              </div>
+            </div>
+            <div class="cores-grid" id="cores-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Memory Card -->
+      <div class="card card-mem">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="memory-stick"></i> Memory</div>
+          <span class="card-badge" id="mem-total"></span>
+        </div>
+        <div class="card-body">
+          <div class="gauge-row">
+            <div class="gauge-container">
+              <svg class="gauge" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" class="gauge-bg"/>
+                <circle cx="60" cy="60" r="52" class="gauge-fill gauge-fill-mem" id="mem-gauge" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
+              </svg>
+              <div class="gauge-label">
+                <span class="gauge-value" id="mem-value">0</span>
+                <span class="gauge-unit">%</span>
+              </div>
+            </div>
+            <div class="mem-details">
+              <div class="mem-row"><span class="mem-dot dot-used"></span><span>Used</span><span id="mem-used" class="mono">—</span></div>
+              <div class="mem-row"><span class="mem-dot dot-cached"></span><span>Cached</span><span id="mem-cached" class="mono">—</span></div>
+              <div class="mem-row"><span class="mem-dot dot-free"></span><span>Free</span><span id="mem-free" class="mono">—</span></div>
+              <div class="mem-row mem-row-swap"><span class="mem-dot dot-swap"></span><span>Swap</span><span id="mem-swap" class="mono">—</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Disk Card -->
+      <div class="card card-disk">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="hard-drive"></i> Storage</div>
+        </div>
+        <div class="card-body">
+          <div id="disk-list" class="disk-list"></div>
+        </div>
+      </div>
+
+      <!-- Network Rate Card -->
+      <div class="card card-net">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="network"></i> Live Traffic</div>
+        </div>
+        <div class="card-body">
+          <div id="net-rates" class="net-rates"></div>
+        </div>
+      </div>
+
+      <!-- Disk I/O -->
+      <div class="card card-diskio">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="hard-drive"></i> Disk I/O</div>
+        </div>
+        <div class="card-body">
+          <div id="diskio-rates" class="net-rates"></div>
+        </div>
+      </div>
+
+      <!-- Top Processes -->
+      <div class="card card-procs">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="list-ordered"></i> Top Processes</div>
+        </div>
+        <div class="card-body">
+          <table class="proc-table">
+            <thead><tr><th>PID</th><th>User</th><th>CPU%</th><th>MEM%</th><th>Command</th></tr></thead>
+            <tbody id="proc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PM2 Summary -->
+      <div class="card card-pm2sum">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="boxes"></i> PM2 Summary</div>
+          <span class="card-badge" id="pm2-count"></span>
+        </div>
+        <div class="card-body">
+          <div id="pm2-mini" class="pm2-mini-grid"></div>
+        </div>
+      </div>
+
+      <!-- Docker Summary -->
+      <div class="card card-docker">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="container"></i> Docker Containers</div>
+          <span class="card-badge" id="docker-count"></span>
+        </div>
+        <div class="card-body">
+          <div id="docker-mini" class="pm2-mini-grid"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- PM2 TAB -->
+  <section id="tab-pm2" class="tab-content">
+    <div class="pm2-toolbar">
+      <button class="btn btn-sm" onclick="pm2Action('restart','all')"><i data-lucide="refresh-cw"></i> Restart All</button>
+      <button class="btn btn-sm btn-danger" onclick="pm2Action('stop','all')"><i data-lucide="square"></i> Stop All</button>
+    </div>
+    <div id="pm2-cards" class="pm2-grid"></div>
+
+  </section>
+
+  <!-- DOCKER TAB -->
+  <section id="tab-docker" class="tab-content">
+    <div class="docker-toolbar">
+      <div class="docker-toolbar-left">
+        <span class="docker-tab-count" id="docker-tab-count"></span>
+      </div>
+      <div class="docker-toolbar-right">
+        <button class="btn btn-sm" onclick="refreshDockerStats()"><i data-lucide="refresh-cw"></i> Refresh Stats</button>
+      </div>
+    </div>
+    <div id="docker-cards" class="docker-grid-full"></div>
+
+  </section>
+
+  <!-- NETWORK TAB -->
+  <section id="tab-network" class="tab-content">
+    <div class="net-overview" id="net-overview"></div>
+    <div class="bandwidth-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="bar-chart-3"></i> Daily Bandwidth (last 14 days)</div>
+        </div>
+        <div class="card-body">
+          <div class="chart-container" id="daily-chart"></div>
+        </div>
+      </div>
+    </div>
+    <div class="bandwidth-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="calendar"></i> Monthly Bandwidth</div>
+        </div>
+        <div class="card-body">
+          <div class="chart-container" id="monthly-chart"></div>
+        </div>
+      </div>
+    </div>
+    <div class="bandwidth-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="clock"></i> Hourly (last 24h)</div>
+        </div>
+        <div class="card-body">
+          <div class="chart-container chart-container-sm" id="hourly-chart"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SERVICES TAB -->
+  <section id="tab-services" class="tab-content">
+    <div class="services-toolbar">
+      <span class="section-label" id="services-count"></span>
+      <div class="filter-group">
+        <button class="btn btn-sm filter-btn active" data-filter="running" onclick="filterServices('running')">Running</button>
+        <button class="btn btn-sm filter-btn" data-filter="all" onclick="filterServices('all')">All</button>
+        <button class="btn btn-sm filter-btn" data-filter="failed" onclick="filterServices('failed')">Failed</button>
+      </div>
+    </div>
+    <div id="services-list" class="services-grid"></div>
+  </section>
+
+  <!-- NGINX / SSL TAB -->
+  <section id="tab-nginx" class="tab-content">
+    <div class="nginx-header-row">
+      <div class="card nginx-status-card">
+        <div class="card-header">
+          <div class="card-title"><i data-lucide="globe"></i> Nginx Status</div>
+        </div>
+        <div class="card-body">
+          <div id="nginx-status" class="nginx-status-info"></div>
+        </div>
+      </div>
+    </div>
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-label"><i data-lucide="shield-check"></i> SSL Certificates</span>
+      </div>
+      <div id="certs-list" class="certs-grid"></div>
+    </div>
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-label"><i data-lucide="layout-list"></i> Sites</span>
+      </div>
+      <div id="nginx-sites" class="sites-grid"></div>
+    </div>
+
+  </section>
+
+  <!-- SECURITY TAB -->
+  <section id="tab-security" class="tab-content">
+    <div class="security-overview" id="security-overview"></div>
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-label"><i data-lucide="users"></i> Active Sessions</span>
+      </div>
+      <div id="active-sessions"></div>
+    </div>
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-label"><i data-lucide="log-in"></i> Recent Logins</span>
+      </div>
+      <table class="proc-table" id="logins-table">
+        <thead><tr><th>User</th><th>Terminal</th><th>IP</th><th>Time</th></tr></thead>
+        <tbody id="logins-tbody"></tbody>
+      </table>
+    </div>
+    <div class="section-block">
+      <div class="section-header">
+        <span class="section-label"><i data-lucide="shield-alert"></i> Failed Login Attempts</span>
+      </div>
+      <table class="proc-table" id="failed-table">
+        <thead><tr><th>Time</th><th>User</th><th>IP</th><th>Type</th></tr></thead>
+        <tbody id="failed-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- JOURNAL TAB -->
+  <section id="tab-logs" class="tab-content">
+    <div class="journal-toolbar">
+      <div class="filter-group">
+        <button class="btn btn-sm filter-btn" data-jp="0" onclick="loadJournal(0)">Emergency</button>
+        <button class="btn btn-sm filter-btn active" data-jp="3" onclick="loadJournal(3)">Errors</button>
+        <button class="btn btn-sm filter-btn" data-jp="4" onclick="loadJournal(4)">Warnings</button>
+        <button class="btn btn-sm filter-btn" data-jp="6" onclick="loadJournal(6)">Info</button>
+      </div>
+      <div class="filter-group">
+        <button class="btn btn-sm filter-btn active" data-jt="1h" onclick="loadJournalSince('1 hour ago','1h')">1h</button>
+        <button class="btn btn-sm filter-btn" data-jt="6h" onclick="loadJournalSince('6 hours ago','6h')">6h</button>
+        <button class="btn btn-sm filter-btn" data-jt="24h" onclick="loadJournalSince('24 hours ago','24h')">24h</button>
+        <button class="btn btn-sm filter-btn" data-jt="7d" onclick="loadJournalSince('7 days ago','7d')">7d</button>
+      </div>
+    </div>
+    <div id="journal-entries" class="journal-list"></div>
+  </section>
+
+  <!-- ACTIONS TAB -->
+  <section id="tab-actions" class="tab-content">
+    <div class="actions-grid" id="actions-grid"></div>
+
+  </section>
+
+  <!-- ABOUT TAB -->
+  <section id="tab-about" class="tab-content">
+    <div class="about-actions-group">
+      <span class="about-actions-label">Full Details</span>
+      <div class="about-actions">
+        <button class="btn" onclick="copyAboutText()"><i data-lucide="copy"></i> Copy</button>
+        <button class="btn" onclick="downloadAboutCard()"><i data-lucide="download"></i> Download</button>
+        <button class="btn" onclick="shareAboutCard()"><i data-lucide="share-2"></i> Share</button>
+      </div>
+    </div>
+    <div class="about-actions-group">
+      <span class="about-actions-label">Specs Only</span>
+      <div class="about-actions">
+        <button class="btn" onclick="copySpecsText()"><i data-lucide="copy"></i> Copy</button>
+        <button class="btn" onclick="downloadSpecsCard()"><i data-lucide="download"></i> Download</button>
+        <button class="btn" onclick="shareSpecsCard()"><i data-lucide="share-2"></i> Share</button>
+      </div>
+    </div>
+    <div id="about-content" class="about-grid"></div>
+    <canvas id="about-canvas" style="display:none"></canvas>
+  </section>
+
+  <!-- FILES TAB -->
+  <section id="tab-files" class="tab-content">
+    <div class="fm-toolbar">
+      <div class="fm-breadcrumb" id="fm-breadcrumb"></div>
+      <div class="fm-actions">
+        <button class="btn btn-sm" id="fm-select-toggle" onclick="fmToggleSelectMode()"><i data-lucide="check-square"></i> Select</button>
+        <button class="btn btn-sm" onclick="fmUploadDialog()"><i data-lucide="upload"></i> Upload</button>
+        <button class="btn btn-sm" onclick="fmNewFolder()"><i data-lucide="folder-plus"></i> New Folder</button>
+        <button class="btn btn-sm" onclick="fmNewFile()"><i data-lucide="file-plus"></i> New File</button>
+      </div>
+    </div>
+    <div class="fm-clipboard-bar hidden" id="fm-clipboard-bar">
+      <div class="fm-clipboard-info">
+        <span id="fm-sel-count">0 selected</span>
+        <button class="btn btn-sm" onclick="fmCopy()"><i data-lucide="copy"></i> Copy</button>
+        <button class="btn btn-sm" onclick="fmCut()"><i data-lucide="scissors"></i> Cut</button>
+        <button class="btn btn-sm" onclick="fmClearSelection()"><i data-lucide="x"></i> Clear</button>
+      </div>
+      <div class="fm-clipboard-paste hidden" id="fm-clipboard-paste">
+        <span id="fm-clipboard-status" class="fm-clipboard-status"></span>
+        <button class="btn btn-sm btn-green" onclick="fmPaste()"><i data-lucide="clipboard-paste"></i> Paste Here</button>
+      </div>
+    </div>
+    <input type="file" id="fm-upload-input" multiple style="display:none" onchange="fmDoUpload(this.files)">
+    <div class="fm-drop-zone" id="fm-drop-zone">
+      <table class="fm-table">
+        <thead><tr><th class="fm-th-check"><input type="checkbox" id="fm-select-all" onchange="fmToggleAll(this.checked)"></th><th class="fm-th-icon"></th><th>Name</th><th>Size</th><th>Modified</th><th>Permissions</th><th></th></tr></thead>
+
+        <tbody id="fm-tbody"></tbody>
+      </table>
+    </div>
+    <div id="fm-editor-panel" class="fm-editor-panel hidden">
+      <div class="fm-editor-header">
+        <span id="fm-editor-title" class="mono"></span>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-green" onclick="fmSaveFile()"><i data-lucide="save"></i> Save</button>
+          <button class="btn btn-sm" onclick="fmCloseEditor()"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <textarea id="fm-editor-content" class="fm-editor-textarea" spellcheck="false"></textarea>
+    </div>
+  </section>
+
+  <!-- TERMINAL TAB -->
+  <section id="tab-terminal" class="tab-content">
+    <div class="term-wrap">
+      <div id="terminal-container"></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Custom Modal -->
+<div class="modal-overlay hidden" id="modal-overlay" onclick="modalCancel()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-title" id="modal-title"></div>
+    <div class="modal-body" id="modal-body"></div>
+    <input type="text" class="modal-input hidden" id="modal-input" autocomplete="off">
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+<div class="copy-toast" id="copy-toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
